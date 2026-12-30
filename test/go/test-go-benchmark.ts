@@ -44,8 +44,12 @@ function getAllTestCase(filename: string): string[] {
   return ALL_TEST_CASE
 }
 
-function recordFinding(finding: any, filename: string, findingResMap: Map<string, any>): void {
-  const keyname = filename.substring(filename.lastIndexOf('/benchmarks'))
+// Snapshot keys are relative to test/go and always use forward slashes.
+function goBenchmarkKey(relativePath: string): string {
+  return '/' + relativePath.replace(/\\/g, '/').replace(/\.go$/, '')
+}
+
+function recordFinding(finding: any, keyname: string, findingResMap: Map<string, any>): void {
   for (const ruleName of taint_flow_name) {
     if (!finding || Object.keys(finding).length === 0) {
       findingResMap.set(keyname, { [ruleName]: 0 })
@@ -164,7 +168,7 @@ function runSingleTest(casePath: string, actualResMap: Map<string, any>, outputS
 
   const code = fs.readFileSync(casePath).toString()
   const recorder = recordFindingStr()
-  const filename = casePath.substring(casePath.lastIndexOf('/benchmarks')).replace(/\.go/g, '')
+  const filename = goBenchmarkKey(path.relative(__dirname, casePath))
   const analyzer = new Analyzer({
     language: 'golang',
     examineIssues: true,
@@ -255,6 +259,21 @@ function runGoBenchmark(dir: string): void {
     }
   })
 }
+
+describe('Go benchmark snapshot keys', function () {
+  it('uses the same key for Windows and POSIX paths', function () {
+    const expected = '/benchmarks/sast-go/cases/demo'
+    assert.strictEqual(goBenchmarkKey('benchmarks\\sast-go\\cases\\demo.go'), expected)
+    assert.strictEqual(goBenchmarkKey('benchmarks/sast-go/cases/demo.go'), expected)
+  })
+
+  it('removes only the final .go suffix and preserves nested directory names', function () {
+    assert.strictEqual(
+      goBenchmarkKey('benchmarks/sast-go/cases/pkg.go/benchmarks/demo.go.go'),
+      '/benchmarks/sast-go/cases/pkg.go/benchmarks/demo.go'
+    )
+  })
+})
 
 describe('YASA test All GoBenchmarks', function () {
   let goBenchmarkPath = path.resolve(__dirname, 'benchmarks/sast-go/')
